@@ -7,9 +7,12 @@ const STREAK_KEY_PREFIX  = 'chikko_streak_v1'
 const BADGES_KEY_PREFIX  = 'chikko_badges_v1'
 const DIFFS = ['easy', 'medium', 'hard']
 
-function todayStr() { return new Date().toISOString().slice(0, 10) }
+function localDateStr(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function todayStr() { return localDateStr(new Date()) }
 function yesterdayStr() {
-  const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10)
+  const d = new Date(); d.setDate(d.getDate() - 1); return localDateStr(d)
 }
 
 const defaultLesson = () => ({
@@ -131,13 +134,19 @@ export function useQuizProgress(userId, initialCoins = 0) {
   // Call once per topic completion — increments streak only if first activity today
   const markDayActivity = useCallback(() => {
     const today = todayStr()
+    const yest  = yesterdayStr()
     const cur   = streakRef.current
-    if (cur.lastDate === today) return   // already counted today
-    const newCount = cur.lastDate === yesterdayStr() ? cur.count + 1 : 1
+    console.log('[streak] markDayActivity called', { today, yest, lastDate: cur.lastDate, count: cur.count })
+    if (cur.lastDate === today) {
+      console.log('[streak] skipped — already counted today')
+      return
+    }
+    const newCount = cur.lastDate === yest ? cur.count + 1 : 1
     const next = { count: newCount, lastDate: today }
     streakRef.current = next
     persistStreak(next, userId)
     setStreakState(newCount)
+    console.log('[streak] updated to', newCount)
   }, [userId])
 
   const getLesson = useCallback((cls, subj, les) =>
@@ -235,6 +244,6 @@ export function useQuizProgress(userId, initialCoins = 0) {
     getLesson, getDiffStatus, getFailedIds, getProgressPct,
     setDiffState, completeDiff, resetLesson,
     coins, addCoins, spendCoins,
-    streak, badges,
+    streak, badges, markDayActivity,
   }
 }

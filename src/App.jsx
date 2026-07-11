@@ -5,6 +5,7 @@ import Landing from './pages/Landing'
 import StudentDashboard from './pages/student/StudentDashboard'
 import TeacherDashboard from './pages/teacher/TeacherDashboard'
 import HeadmasterDashboard from './pages/headmaster/HeadmasterDashboard'
+import BlockDashboard from './pages/block/BlockDashboard'
 import DistrictDashboard from './pages/district/DistrictDashboard'
 import StateDashboard from './pages/state/StateDashboard'
 
@@ -24,6 +25,7 @@ function AppRoutes() {
       <Route path="/student" element={<ProtectedRoute role="student"><StudentDashboard /></ProtectedRoute>} />
       <Route path="/teacher" element={<ProtectedRoute role="teacher"><TeacherDashboard /></ProtectedRoute>} />
       <Route path="/headmaster" element={<ProtectedRoute role="headmaster"><HeadmasterDashboard /></ProtectedRoute>} />
+      <Route path="/block" element={<ProtectedRoute role="block"><BlockDashboard /></ProtectedRoute>} />
       <Route path="/district" element={<ProtectedRoute role="district"><DistrictDashboard /></ProtectedRoute>} />
       <Route path="/state" element={<ProtectedRoute role="state"><StateDashboard /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />

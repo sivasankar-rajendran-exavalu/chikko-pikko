@@ -45,6 +45,17 @@ const STAFF_PORTALS = [
     description: 'Manage teachers & school',
   },
   {
+    role: 'block',
+    label: 'Block / BEO',
+    icon: '🏢',
+    color: 'from-indigo-400 to-blue-400',
+    border: 'border-indigo-400',
+    bg: 'bg-indigo-50',
+    btnColor: 'bg-indigo-500',
+    hint: 'block123',
+    description: 'Track block-wide school progress',
+  },
+  {
     role: 'district',
     label: 'District / CEO',
     icon: '🏛️',

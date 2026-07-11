@@ -11,9 +11,11 @@ import {
   saveClassAssignmentsFS, saveStudentFS, updateStudentFS,
   deleteStudentFS, saveStaffFS, deleteStaffFS,
   seedDatabase, isSeeded, deleteAllStudentsFS, deleteAllStaffFS,
-  getAllProgressFS,
+  subscribeToProgressFS,
 } from '../../services/firestore'
 import { LESSON_MAP } from '../../data/questions'
+import IdleWarningOverlay from '../../components/IdleWarningOverlay'
+import { useIdleAutoSignout } from '../../hooks/useIdleAutoSignout'
 
 /* ── Custom dropdown (preserves app font in option list) ─── */
 function CustomSelect({ value, onChange, options, disabled, tight }) {
@@ -569,11 +571,6 @@ function ReportsTab({ students, staffList, assignments, allProgress }) {
   const needAttn     = [...enriched].filter(s => s.overallPct < 30 || !s.isActiveThisWeek)
     .sort((a, b) => a.overallPct - b.overallPct).slice(0, 6)
 
-  // Enrollment distribution
-  const enrollMap = {}
-  students.forEach(s => { const c = s.class.replace(/[A-Za-z]/g, ''); enrollMap[c] = (enrollMap[c] || 0) + 1 })
-  const maxEnroll = Math.max(...Object.values(enrollMap), 1)
-  const enrollList = Object.entries(enrollMap).sort((a, b) => parseInt(a[0]) - parseInt(b[0]))
 
   // Gender distribution
   const genderMap = {}
@@ -671,28 +668,6 @@ function ReportsTab({ students, staffList, assignments, allProgress }) {
               )
             })}
           </div>
-        </div>
-      </div>
-
-      {/* Enrollment by Class */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-amber-50 to-orange-50">
-          <h3 className="font-display font-bold text-gray-800">Enrollment by Class</h3>
-          <p className="text-xs text-gray-400 mt-0.5">Number of students per standard</p>
-        </div>
-        <div className="p-5 grid grid-cols-2 gap-x-8 gap-y-2">
-          {enrollList.map(([cls, count]) => (
-            <div key={cls} className="flex items-center gap-3">
-              <div className="w-10 text-xs font-bold text-gray-500 text-right flex-shrink-0">Std {cls}</div>
-              <div className="flex-1 h-7 bg-gray-100 rounded-lg overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-amber-400 to-orange-400 rounded-lg flex items-center pl-3"
-                  style={{ width: `${Math.max(6, Math.round(count / maxEnroll * 100))}%` }}>
-                  <span className="text-xs font-bold text-white">{count}</span>
-                </div>
-              </div>
-            </div>
-          ))}
         </div>
       </div>
 
@@ -884,6 +859,7 @@ function ReportsTab({ students, staffList, assignments, allProgress }) {
 export default function HeadmasterDashboard() {
   // ── all hooks first ──
   const { user, logout } = useAuth()
+  const { idleWarning, countdown, keepAlive } = useIdleAutoSignout(logout)
   const [assignments,     setAssignments]     = useState(DEFAULT_CLASS_ASSIGNMENTS)
   const [modalClass,      setModalClass]      = useState(null)
   const [savedMsg,        setSavedMsg]        = useState('')
@@ -940,14 +916,19 @@ export default function HeadmasterDashboard() {
     loadAll()
   }, [])
 
-  // Lazy-load all progress data when Reports tab is first opened
+  // Live-subscribe to progress data while the Reports tab is open, so
+  // student completions show up immediately without needing to re-login.
+  // Firestore bills the initial snapshot (1 read/doc) then only re-bills
+  // docs that actually change — cheaper than polling and always fresh.
   useEffect(() => {
-    if (activeTab !== 'reports' || allProgress !== null || reportsLoading) return
-    setReportsLoading(true)
-    getAllProgressFS()
-      .then(data => { setAllProgress(data); setReportsLoading(false) })
-      .catch(() => { setAllProgress({}); setReportsLoading(false) })
-  }, [activeTab, allProgress, reportsLoading])
+    if (activeTab !== 'reports') return
+    if (allProgress === null) setReportsLoading(true)
+    const unsubscribe = subscribeToProgressFS(
+      data => { setAllProgress(data); setReportsLoading(false) },
+      () => setReportsLoading(false)
+    )
+    return () => unsubscribe()
+  }, [activeTab])
 
   // ── derived values ──
   const staffById = Object.fromEntries(staffList.map(s => [s.id, s]))
@@ -1246,6 +1227,7 @@ export default function HeadmasterDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      <IdleWarningOverlay open={idleWarning} countdown={countdown} onStay={keepAlive} onSignOut={logout} />
 
       {/* Top bar */}
       <div className="bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between shadow-sm">

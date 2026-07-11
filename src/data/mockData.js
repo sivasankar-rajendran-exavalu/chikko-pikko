@@ -126,6 +126,16 @@ export const USERS = {
     avatar: '🏫',
     password: 'hm123',
   },
+  block: {
+    id: 'B001',
+    name: 'Mr. Karthik Raja (BEO)',
+    role: 'block',
+    block: SCHOOL.block,
+    district: SCHOOL.district,
+    state: SCHOOL.state,
+    avatar: '🏢',
+    password: 'block123',
+  },
   district: {
     id: 'D001',
     name: 'Dr. Anand Kumar',
@@ -230,6 +240,32 @@ export const WEAKEST_TOPICS = [
   { topic: 'Reading Comprehension', subject: 'English', percent: 38 },
   { topic: 'Grammar',               subject: 'English', percent: 31 },
   { topic: 'Decimals',              subject: 'Maths',   percent: 28 },
+]
+
+/* ─────────────────────────────────────────────
+   BLOCK DATA
+   Hierarchy: village school → block → district → state
+   e.g. Nedumanur → Sankarapuram → Kallakurichi → Tamil Nadu
+   Real-world scale (Tamil Nadu): ~100 schools/block, ~10 blocks/district,
+   38 districts statewide. This is one demo block (Sankarapuram) with a
+   representative sample of its schools, not the full ~100.
+───────────────────────────────────────────── */
+export const BLOCK_INFO = {
+  name:         SCHOOL.block,
+  district:     SCHOOL.district,
+  state:        SCHOOL.state,
+  totalSchools: 100,
+}
+
+export const BLOCK_SCHOOLS = [
+  { id: 1, name: 'GHSS Nedumanur',      code: 'TN-KLK-001', students: 600, teachers: 20, mathAvg: 74, engAvg: 70, attendance: 89, trend: '+7%', status: 'good'      },
+  { id: 2, name: 'GHS Elavanasoor',     code: 'TN-KLK-011', students: 380, teachers: 14, mathAvg: 62, engAvg: 58, attendance: 80, trend: '+3%', status: 'average'   },
+  { id: 3, name: 'GHS Melacheri',       code: 'TN-KLK-012', students: 310, teachers: 11, mathAvg: 58, engAvg: 55, attendance: 76, trend: '+2%', status: 'average'   },
+  { id: 4, name: 'GPS Perumbakkam',     code: 'TN-KLK-013', students: 210, teachers: 8,  mathAvg: 49, engAvg: 46, attendance: 71, trend: '-1%', status: 'attention' },
+  { id: 5, name: 'GHS Thallavaram',     code: 'TN-KLK-014', students: 260, teachers: 9,  mathAvg: 66, engAvg: 63, attendance: 84, trend: '+5%', status: 'good'      },
+  { id: 6, name: 'GPS Vadakku Aathur',  code: 'TN-KLK-015', students: 180, teachers: 7,  mathAvg: 53, engAvg: 50, attendance: 73, trend: '+1%', status: 'attention' },
+  { id: 7, name: 'GHS Mathalampattu',   code: 'TN-KLK-016', students: 295, teachers: 10, mathAvg: 70, engAvg: 67, attendance: 86, trend: '+6%', status: 'good'      },
+  { id: 8, name: 'GPS Sengarai',        code: 'TN-KLK-017', students: 150, teachers: 6,  mathAvg: 79, engAvg: 75, attendance: 91, trend: '+8%', status: 'excellent' },
 ]
 
 /* ─────────────────────────────────────────────

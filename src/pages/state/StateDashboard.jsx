@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { STATE_DISTRICTS, GOVT_ALERTS, INITIATIVES } from '../../data/mockData'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import IdleWarningOverlay from '../../components/IdleWarningOverlay'
+import { useIdleAutoSignout } from '../../hooks/useIdleAutoSignout'
 
 const NAV = [
   { label: 'State Overview',      icon: '🗺️' },
@@ -359,6 +361,7 @@ export default function StateDashboard() {
   const navigate = useNavigate()
   const [tab, setTab] = useState('State Overview')
   const handleLogout = () => { logout(); navigate('/') }
+  const { idleWarning, countdown, keepAlive } = useIdleAutoSignout(handleLogout)
 
   const renderTab = () => {
     switch (tab) {
@@ -370,6 +373,7 @@ export default function StateDashboard() {
 
   return (
     <div className="flex min-h-screen bg-gray-50 font-body">
+      <IdleWarningOverlay open={idleWarning} countdown={countdown} onStay={keepAlive} onSignOut={handleLogout} />
       <Sidebar tab={tab} setTab={setTab} user={user} onLogout={handleLogout} />
       <main className="flex-1 overflow-auto min-w-0">
         <div className="bg-white border-b border-gray-100 px-6 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-sm">

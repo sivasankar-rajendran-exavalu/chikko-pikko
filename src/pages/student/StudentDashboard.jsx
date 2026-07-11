@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { GAMES, STORE_ITEMS, ASSIGNMENTS, BADGES } from '../../data/mockData'
 import { LESSON_MAP } from '../../data/questions/index'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import QuizGenerator from '../../components/quiz/QuizGenerator'
+import IdleWarningOverlay from '../../components/IdleWarningOverlay'
 import { useQuizProgress } from '../../hooks/useQuizProgress'
+import { useIdleAutoSignout } from '../../hooks/useIdleAutoSignout'
 
 /* ── lesson → icon map ───────────────────────────────────────────────────── */
 const LESSON_ICONS = {
@@ -861,9 +863,6 @@ function BadgesTab() {
   )
 }
 
-const IDLE_MS = 5 * 60 * 1000  // 5 minutes total idle
-const WARN_MS = 30 * 1000       // warn 30 s before signout
-
 /* ── Root ────────────────────────────────────────────────────────────────── */
 export default function StudentDashboard() {
   const { user, logout } = useAuth()
@@ -877,57 +876,7 @@ export default function StudentDashboard() {
 
   const handleLogout = useCallback(() => { logout(); navigate('/') }, [logout, navigate])
 
-  // ── Idle auto-signout ────────────────────────────────────────────────────
-  const [idleWarning, setIdleWarning] = useState(false)
-  const [countdown,   setCountdown]   = useState(30)
-  const idleRef       = useRef(null)
-  const warnRef       = useRef(null)
-  const countRef      = useRef(null)
-  const warningActive = useRef(false)   // true once popup is visible — blocks activity reset
-
-  const startIdleTimers = useCallback(() => {
-    clearTimeout(idleRef.current)
-    clearTimeout(warnRef.current)
-    clearInterval(countRef.current)
-    warningActive.current = false
-    setIdleWarning(false)
-
-    // Show warning at 4:30
-    warnRef.current = setTimeout(() => {
-      warningActive.current = true
-      setIdleWarning(true)
-      setCountdown(30)
-      countRef.current = setInterval(() => {
-        setCountdown(c => (c > 1 ? c - 1 : 0))
-      }, 1000)
-    }, IDLE_MS - WARN_MS)
-
-    // Auto-signout at 5:00
-    idleRef.current = setTimeout(() => {
-      clearInterval(countRef.current)
-      handleLogout()
-    }, IDLE_MS)
-  }, [handleLogout])
-
-  useEffect(() => {
-    function onActivity() {
-      // Once the warning popup is showing, ignore all activity — only buttons control it
-      if (warningActive.current) return
-      startIdleTimers()
-    }
-
-    const EVENTS = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click']
-    EVENTS.forEach(e => window.addEventListener(e, onActivity, { passive: true }))
-    startIdleTimers()
-
-    return () => {
-      EVENTS.forEach(e => window.removeEventListener(e, onActivity))
-      clearTimeout(idleRef.current)
-      clearTimeout(warnRef.current)
-      clearInterval(countRef.current)
-    }
-  }, [startIdleTimers])
-  // ────────────────────────────────────────────────────────────────────────
+  const { idleWarning, countdown, keepAlive } = useIdleAutoSignout(handleLogout)
 
   const userClassNum = parseInt((user.class || '5').toString().replace(/\D/g, '')) || 5
   const quizProgress = useQuizProgress(user.id, user.coins || 0)
@@ -1069,34 +1018,7 @@ export default function StudentDashboard() {
   return (
     <div className="flex min-h-screen bg-gray-50 font-body">
 
-      {/* ── Idle warning overlay ─────────────────────────────────────────── */}
-      {idleWarning && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-sm w-full mx-4 text-center">
-            <div className="text-5xl mb-4">😴</div>
-            <h2 className="font-display text-xl font-bold text-gray-800 mb-1">Still there?</h2>
-            <p className="text-sm text-gray-500 mb-5">
-              You've been inactive for a while.<br />
-              You'll be signed out automatically in
-            </p>
-            <div className="w-20 h-20 rounded-full border-4 border-orange-400 flex items-center justify-center mx-auto mb-5">
-              <span className="font-display text-3xl font-bold text-orange-500">{countdown}</span>
-            </div>
-            <p className="text-xs text-gray-400 mb-5">seconds</p>
-            <button
-              onClick={startIdleTimers}
-              className="w-full py-3 rounded-2xl bg-brand-green text-white font-bold text-sm hover:bg-green-600 transition-colors">
-              Yes, keep me signed in
-            </button>
-            <button
-              onClick={handleLogout}
-              className="mt-2 w-full py-2.5 rounded-2xl text-gray-400 text-sm hover:text-gray-600 transition-colors">
-              Sign out now
-            </button>
-          </div>
-        </div>
-      )}
-      {/* ────────────────────────────────────────────────────────────────── */}
+      <IdleWarningOverlay open={idleWarning} countdown={countdown} onStay={keepAlive} onSignOut={handleLogout} />
 
       <Sidebar tab={tab} setTab={setTab} user={{ ...user, coins }} onLogout={handleLogout} />
       <main className="flex-1 overflow-auto min-w-0">

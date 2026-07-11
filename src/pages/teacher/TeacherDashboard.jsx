@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { WEEKLY_ACTIVITY, WEAKEST_TOPICS, ASSIGNMENTS, DEFAULT_CLASS_ASSIGNMENTS, ALL_STUDENTS } from '../../data/mockData'
 import { LESSON_MAP } from '../../data/questions/index'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid } from 'recharts'
-import { getAllStudentsFS, getClassAssignmentsFS, getProgressFS, getAllProgressFS } from '../../services/firestore'
+import { getAllStudentsFS, getClassAssignmentsFS, subscribeToProgressFS, subscribeToStudentProgressFS } from '../../services/firestore'
+import IdleWarningOverlay from '../../components/IdleWarningOverlay'
+import { useIdleAutoSignout } from '../../hooks/useIdleAutoSignout'
 
 function getRealLessonProgress(progressData, cls, subject, lesson) {
   const key = `${cls}__${subject}__${lesson}`
@@ -500,8 +502,10 @@ function StudentDetailView({ student, userClass, onBack }) {
   const [progressLoad, setProgressLoad] = useState(true)
 
   useEffect(() => {
-    getProgressFS(student.id)
-      .then(fsData => {
+    setProgressLoad(true)
+    const unsubscribe = subscribeToStudentProgressFS(
+      student.id,
+      fsData => {
         const { __coins: _c, ...data } = fsData
         if (Object.keys(data).length === 0) {
           try {
@@ -511,14 +515,17 @@ function StudentDetailView({ student, userClass, onBack }) {
         } else {
           setRealData(data)
         }
-      })
-      .catch(() => {
+        setProgressLoad(false)
+      },
+      () => {
         try {
           const local = JSON.parse(localStorage.getItem(`chikko_quiz_v1_${student.id}`) || '{}')
           setRealData(local)
         } catch { setRealData({}) }
-      })
-      .finally(() => setProgressLoad(false))
+        setProgressLoad(false)
+      }
+    )
+    return () => unsubscribe()
   }, [student.id])
 
   const hasRealData = Object.keys(realData).some(k => k !== '__coins')
@@ -706,48 +713,43 @@ function StudentDetailView({ student, userClass, onBack }) {
 }
 
 /* ── Students Tab ────────────────────────────────────────────────────────── */
-function StudentsTab({ students = [], userClass = 1 }) {
+function StudentsTab({ students = [], userClass = 1, allProgress = {} }) {
   const [search,          setSearch]          = useState('')
   const [selectedStudent, setSelectedStudent] = useState(null)
-  const [lessonPcts,      setLessonPcts]      = useState({})
   const filtered = students.filter(s => s.name.toLowerCase().includes(search.toLowerCase()))
 
-  useEffect(() => {
-    if (students.length === 0) return
+  // Derived live from the shared onSnapshot feed — updates the moment a
+  // student's progress doc changes, no separate fetch needed.
+  const lessonPcts = useMemo(() => {
+    if (students.length === 0) return {}
     const mathLessons = LESSON_MAP[userClass]?.maths   || []
     const engLessons  = LESSON_MAP[userClass]?.english || []
+    const map = {}
+    students.forEach(s => {
+      const raw = allProgress[s.id] || {}
+      // Strip __coins so it doesn't interfere with lesson key lookups
+      const { __coins: _c, ...progData } = raw
+      const hasData = Object.keys(progData).length > 0 ||
+        (() => { try { return Object.keys(JSON.parse(localStorage.getItem(`chikko_quiz_v1_${s.id}`) || '{}')).length > 0 } catch { return false } })()
+      const data = hasData && Object.keys(progData).length === 0
+        ? (() => { try { return JSON.parse(localStorage.getItem(`chikko_quiz_v1_${s.id}`) || '{}') } catch { return {} } })()
+        : progData
 
-    // One bulk read instead of N individual reads
-    getAllProgressFS()
-      .then(allProgress => {
-        const map = {}
-        students.forEach(s => {
-          const raw = allProgress[s.id] || {}
-          // Strip __coins so it doesn't interfere with lesson key lookups
-          const { __coins: _c, ...progData } = raw
-          const hasData = Object.keys(progData).length > 0 ||
-            (() => { try { return Object.keys(JSON.parse(localStorage.getItem(`chikko_quiz_v1_${s.id}`) || '{}')).length > 0 } catch { return false } })()
-          const data = hasData && Object.keys(progData).length === 0
-            ? (() => { try { return JSON.parse(localStorage.getItem(`chikko_quiz_v1_${s.id}`) || '{}') } catch { return {} } })()
-            : progData
-
-          const mathPcts = mathLessons.map((lesson, i) => {
-            const prog = Object.keys(data).length > 0 ? getRealLessonProgress(data, userClass, 'maths', lesson) : null
-            return (prog ?? getLessonProgress(s.mathScore, i, mathLessons.length)).pct
-          })
-          const engPcts = engLessons.map((lesson, i) => {
-            const prog = Object.keys(data).length > 0 ? getRealLessonProgress(data, userClass, 'english', lesson) : null
-            return (prog ?? getLessonProgress(s.engScore, i, engLessons.length)).pct
-          })
-          map[s.id] = {
-            mathPct: mathPcts.length > 0 ? Math.round(mathPcts.reduce((a, b) => a + b, 0) / mathPcts.length) : 0,
-            engPct:  engPcts.length  > 0 ? Math.round(engPcts.reduce((a, b) => a + b, 0) / engPcts.length)  : 0,
-          }
-        })
-        setLessonPcts(map)
+      const mathPcts = mathLessons.map((lesson, i) => {
+        const prog = Object.keys(data).length > 0 ? getRealLessonProgress(data, userClass, 'maths', lesson) : null
+        return (prog ?? getLessonProgress(s.mathScore, i, mathLessons.length)).pct
       })
-      .catch(() => {}) // offline graceful
-  }, [students, userClass])
+      const engPcts = engLessons.map((lesson, i) => {
+        const prog = Object.keys(data).length > 0 ? getRealLessonProgress(data, userClass, 'english', lesson) : null
+        return (prog ?? getLessonProgress(s.engScore, i, engLessons.length)).pct
+      })
+      map[s.id] = {
+        mathPct: mathPcts.length > 0 ? Math.round(mathPcts.reduce((a, b) => a + b, 0) / mathPcts.length) : 0,
+        engPct:  engPcts.length  > 0 ? Math.round(engPcts.reduce((a, b) => a + b, 0) / engPcts.length)  : 0,
+      }
+    })
+    return map
+  }, [students, userClass, allProgress])
 
   if (selectedStudent) {
     return <StudentDetailView student={selectedStudent} userClass={userClass} onBack={() => setSelectedStudent(null)} />
@@ -959,22 +961,29 @@ export default function TeacherDashboard() {
   const navigate = useNavigate()
   const [tab, setTab] = useState('Dashboard')
   const handleLogout = () => { logout(); navigate('/') }
+  const { idleWarning, countdown, keepAlive } = useIdleAutoSignout(handleLogout)
 
   const [allStudents,   setAllStudents]   = useState(ALL_STUDENTS)
   const [assignments,   setAssignments]   = useState(DEFAULT_CLASS_ASSIGNMENTS)
   const [allProgress,   setAllProgress]   = useState({})
   const [dataLoading,   setDataLoading]   = useState(true)
 
-  // Load students, assignments and progress from Firestore
+  // Load students + assignments once; progress stays live via onSnapshot so
+  // a student's completed level shows up immediately, no refresh needed.
   useEffect(() => {
-    Promise.all([getAllStudentsFS(), getClassAssignmentsFS(), getAllProgressFS()])
-      .then(([fsStudents, fsAssign, fsProgress]) => {
+    Promise.all([getAllStudentsFS(), getClassAssignmentsFS()])
+      .then(([fsStudents, fsAssign]) => {
         if (fsStudents.length) setAllStudents(fsStudents)
         if (fsAssign)          setAssignments(fsAssign)
-        setAllProgress(fsProgress)
       })
       .catch(() => {})
       .finally(() => setDataLoading(false))
+
+    const unsubscribe = subscribeToProgressFS(
+      data => setAllProgress(data),
+      () => {}
+    )
+    return () => unsubscribe()
   }, [])
 
   const myClasses = Object.entries(assignments)
@@ -996,7 +1005,7 @@ export default function TeacherDashboard() {
   const renderTab = () => {
     switch (tab) {
       case 'Dashboard':   return <DashboardTab students={classStudents} allProgress={allProgress} userClass={parseInt(selectedClass.split('|')[0]) || 1} />
-      case 'Students':    return <StudentsTab students={classStudents} userClass={parseInt(selectedClass.split('|')[0]) || 1} />
+      case 'Students':    return <StudentsTab students={classStudents} userClass={parseInt(selectedClass.split('|')[0]) || 1} allProgress={allProgress} />
       case 'Assignments': return <AssignmentsTab />
       case 'Reports':     return <ReportsTab />
       default:            return <DashboardTab students={classStudents} allProgress={allProgress} userClass={parseInt(selectedClass.split('|')[0]) || 1} />
@@ -1005,6 +1014,7 @@ export default function TeacherDashboard() {
 
   return (
     <div className="flex min-h-screen bg-gray-50 font-body">
+      <IdleWarningOverlay open={idleWarning} countdown={countdown} onStay={keepAlive} onSignOut={handleLogout} />
       <Sidebar tab={tab} setTab={setTab} user={user} onLogout={handleLogout} />
       <main className="flex-1 overflow-auto min-w-0">
         <div className="bg-white border-b border-gray-100 px-6 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-sm">

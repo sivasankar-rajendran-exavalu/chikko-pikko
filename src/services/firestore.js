@@ -1,7 +1,7 @@
 import { db } from '../firebase'
 import {
   collection, doc, getDocs, getDoc, setDoc, updateDoc,
-  deleteDoc, writeBatch, query, where,
+  deleteDoc, writeBatch, query, where, onSnapshot,
 } from 'firebase/firestore'
 
 /* ── STUDENTS ──────────────────────────────────────────────── */
@@ -120,6 +120,25 @@ export async function getAllProgressFS() {
   const result = {}
   snap.docs.forEach(d => { result[d.id] = d.data() })
   return result
+}
+
+/* Real-time progress feed — 1 read per doc on first snapshot, then only
+   re-bills for docs that actually changed. Returns an unsubscribe function;
+   caller must invoke it (e.g. in a useEffect cleanup) to stop the listener. */
+export function subscribeToProgressFS(onData, onError) {
+  return onSnapshot(collection(db, 'progress'), snap => {
+    const result = {}
+    snap.docs.forEach(d => { result[d.id] = d.data() })
+    onData(result)
+  }, onError)
+}
+
+/* Real-time single-student progress — for detail views. Returns an
+   unsubscribe function; caller must invoke it on cleanup. */
+export function subscribeToStudentProgressFS(studentId, onData, onError) {
+  return onSnapshot(doc(db, 'progress', studentId), snap => {
+    onData(snap.exists() ? snap.data() : {})
+  }, onError)
 }
 
 /* ── SEED / CHECK ──────────────────────────────────────────── */
